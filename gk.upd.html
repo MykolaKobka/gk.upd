@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Пенальти — визуализация вратаря</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: radial-gradient(circle at top, #1e293b 0, #020617 45%, #000 100%);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f5f5f5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .wrapper {
+      width: 900px;
+      max-width: 100vw;
+      padding: 16px;
+    }
+
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      font-size: 14px;
+      color: #e2e8f0;
+    }
+
+    .hud-left {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: 1px solid rgba(226, 232, 240, 0.4);
+      background: rgba(15, 23, 42, 0.4);
+      backdrop-filter: blur(6px);
+    }
+
+    .hint {
+      opacity: 0.9;
+    }
+
+    .speed-indicator {
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.6);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .speed-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+    }
+
+    .speed-dot.dash {
+      background: #f97316;
+      box-shadow: 0 0 10px rgba(249, 115, 22, 0.9);
+    }
+
+    .arena {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow:
+        0 20px 40px rgba(0, 0, 0, 0.55),
+        0 0 0 1px rgba(15, 23, 42, 0.95);
+      background:
+        radial-gradient(circle at 50% 0%, rgba(248, 250, 252, 0.12), transparent 55%),
+        repeating-linear-gradient(
+          -15deg,
+          #14532d 0,
+          #14532d 9px,
+          #166534 9px,
+          #166534 18px
+        );
+    }
+
+    .stadium-crowd {
+      display: none;
+    }
+
+    .stadium-lights {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 15% 0, rgba(250, 250, 250, 0.4), transparent 55%),
+        radial-gradient(circle at 85% 0, rgba(250, 250, 250, 0.4), transparent 55%);
+      mix-blend-mode: screen;
+      pointer-events: none;
+    }
+
+    .pitch {
+      position: absolute;
+      inset: 35% 6% 6%;
+      border-radius: 22px;
+      border: 2px solid rgba(209, 250, 229, 0.9);
+      box-shadow:
+        0 0 0 2px rgba(15, 23, 42, 0.7),
+        0 18px 30px rgba(15, 23, 42, 0.85);
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(34, 197, 94, 0.25), transparent 60%),
+        repeating-linear-gradient(
+          to right,
+          rgba(21, 128, 61, 0.9) 0,
+          rgba(22, 163, 74, 0.9) 40px,
+          rgba(22, 163, 74, 0.9) 80px
+        );
+    }
+
+    .goal-area {
+      position: absolute;
+      left: 20%;
+      right: 20%;
+      top: 4%;
+      height: 58%;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      perspective: 900px;
+    }
+
+    .goal-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 12px 12px 0 0;
+      transform-style: preserve-3d;
+      transform: translateZ(0) rotateX(8deg);
+    }
+
+    .goal-corner-dot {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 8px rgba(248, 113, 113, 0.9);
+      z-index: 3;
+    }
+
+    .goal-posts {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow:
+        0 0 18px rgba(241, 245, 249, 0.9),
+        0 12px 14px rgba(15, 23, 42, 0.7);
+    }
+
+    .goal-posts::before,
+    .goal-posts::after {
+      content: "";
+      position: absolute;
+      background: linear-gradient(180deg, #f9fafb, #e5e7eb);
+      box-shadow:
+        0 0 8px rgba(248, 250, 252, 0.9),
+        0 0 18px rgba(15, 23, 42, 0.7);
+    }
+
+    .goal-posts::before {
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 8px;
+      border-radius: 10px 10px 0 0;
+    }
+
+    .goal-posts::after {
+      left: -4px;
+      right: -4px;
+      top: 0;
+      bottom: 0;
+      background:
+        linear-gradient(90deg,
+          #f9fafb 0, #f9fafb 6px, transparent 6px, transparent calc(50% - 3px),
+          #f9fafb calc(50% - 3px), #f9fafb calc(50% + 3px),
+          transparent calc(50% + 3px), transparent calc(100% - 6px),
+          #f9fafb calc(100% - 6px), #f9fafb 100%);
+      border-radius: 12px;
+    }
+
+    .goal-net {
+      position: absolute;
+      inset: 10px 14px 8px 14px; /* всередину від штанг та перекладини */
+      background:
+        repeating-linear-gradient(
+          to right,
+          rgba(148, 163, 184, 0.65) 0,
+          rgba(148, 163, 184, 0.65) 6px,
+          transparent 6px,
+          transparent 14px
+        ),
+        repeating-linear-gradient(
+          to bottom,
+          rgba(148, 163, 184, 0.65) 0,
+          rgba(148, 163, 184, 0.65) 6px,
+          transparent 6px,
+          transparent 14px
+        );
+      opacity: 0.75;
+      border-radius: 8px 8px 10px 10px;
+      box-shadow:
+        0 0 14px rgba(15, 23, 42, 0.85),
+        inset 0 0 18px rgba(15, 23, 42, 0.9);
+      z-index: 1;
+    }
+
+    .goal-track {
+      position: absolute;
+      left: 20%;
+      right: 20%;
+      top: 64%;
+      height: 6px;
+      transform: translateY(-50%);
+    }
+
+    .pitch-mark {
+      position: absolute;
+      left: 50%;
+      top: 64%;
+      width: 10px;
+      height: 10px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: #f9fafb;
+      box-shadow: 0 0 6px rgba(226, 232, 240, 0.9);
+    }
+
+    .pitch-shadow-band {
+      position: absolute;
+      inset: 64% 10% auto 10%;
+      height: 40%;
+      background: radial-gradient(ellipse at top, rgba(15, 23, 42, 0.8), transparent 70%);
+      pointer-events: none;
+    }
+
+    .goalkeeper {
+      position: absolute;
+      top: calc(58% - 15px);
+      width: 48px;
+      height: 80px;
+      transform: translate(-50%, -50%);
+      cursor: default;
+      transition: transform 0.08s ease-out;
+      z-index: 4;
+    }
+
+    .keeper-body {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .keeper-shadow {
+      position: absolute;
+      bottom: -15%;
+      left: 50%;
+      width: 80px;
+      height: 26px;
+      transform: translateX(-50%);
+      background: radial-gradient(circle, rgba(15, 23, 42, 0.95), transparent 68%);
+      filter: blur(3px);
+      opacity: 0.98;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    .keeper-head {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 30% 30%, #fed7aa 0, #ea580c 65%, #7c2d12 100%);
+      border: 2px solid rgba(15, 23, 42, 0.85);
+      box-shadow: 0 4px 6px rgba(15, 23, 42, 0.7);
+      position: relative;
+      margin-bottom: 3px;
+    }
+
+    .keeper-head::before,
+    .keeper-head::after {
+      content: "";
+      position: absolute;
+      top: 48%;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #0f172a;
+    }
+
+    .keeper-head::before {
+      left: 22%;
+    }
+
+    .keeper-head::after {
+      right: 22%;
+    }
+
+    .keeper-torso {
+      width: 34px;
+      height: 28px;
+      border-radius: 10px;
+      background:
+        linear-gradient(135deg, #15803d, #22c55e);
+      border: 2px solid rgba(15, 23, 42, 0.9);
+      box-shadow:
+        0 3px 4px rgba(15, 23, 42, 0.7),
+        0 0 10px rgba(34, 197, 94, 0.9);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ecfdf5;
+      font-size: 12px;
+      font-weight: 700;
+      z-index: 2;
+    }
+
+
+    .keeper-number {
+      text-shadow: 0 0 4px rgba(15, 23, 42, 0.9);
+    }
+
+    .keeper-arm {
+      position: absolute;
+      top: 20%;
+      width: 14px;
+      height: 20px;
+      background: linear-gradient(135deg, #16a34a, #22c55e);
+      border-radius: 10px;
+      border: 2px solid rgba(15, 23, 42, 0.9);
+      z-index: 1;
+      transition: transform 0.09s ease-out;
+    }
+
+    .keeper-arm.left {
+      left: -10px;
+      transform-origin: top right;
+      transform: rotate(-18deg);
+    }
+
+    .keeper-arm.right {
+      right: -10px;
+      transform-origin: top left;
+      transform: rotate(18deg);
+    }
+
+    .keeper-glove {
+      position: absolute;
+      bottom: -6px;
+      left: 50%;
+      width: 14px;
+      height: 10px;
+      transform: translateX(-50%);
+      border-radius: 10px;
+      background: radial-gradient(circle at 30% 30%, #f97316 0, #ea580c 60%, #7c2d12 100%);
+      border: 1px solid rgba(15, 23, 42, 0.95);
+      box-shadow: 0 0 6px rgba(248, 250, 252, 0.7);
+    }
+
+    .keeper-legs {
+      display: flex;
+      gap: 4px;
+      margin-top: 6px;
+      transition: transform 0.09s ease-out;
+    }
+
+    .keeper-leg {
+      position: relative;
+      width: 12px;
+      height: 24px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #111827, #020617);
+      border: 2px solid rgba(15, 23, 42, 0.95);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      transition: transform 0.09s ease-out;
+    }
+
+    .keeper-leg::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 1px;
+      width: 6px;
+      height: 6px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: #3b82f6;
+      box-shadow: 0 0 5px rgba(59, 130, 246, 0.95);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .keeper-boot {
+      width: 16px;
+      height: 7px;
+      border-radius: 10px;
+      background: linear-gradient(130deg, #0f172a, #020617);
+      border: 1px solid rgba(15, 23, 42, 0.95);
+      box-shadow: 0 0 6px rgba(15, 23, 42, 0.9);
+    }
+
+    .keeper-dash {
+      box-shadow:
+        0 0 18px rgba(249, 115, 22, 1),
+        0 0 32px rgba(249, 115, 22, 0.9),
+        0 0 50px rgba(249, 115, 22, 0.8);
+    }
+
+    .keeper-trail {
+      position: absolute;
+      top: calc(58% - 15px);
+      height: 40px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.08s ease-out;
+      z-index: 1;
+    }
+
+    .keeper-trail.active {
+      opacity: 1;
+    }
+
+    .trail-segment {
+      position: absolute;
+      bottom: -12px;
+      width: 44px;
+      height: 58px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 20% 0, rgba(251, 146, 60, 0.6), transparent 70%);
+      opacity: 0.6;
+      filter: blur(3px);
+      transform: translateX(-50%);
+    }
+
+    .trail-segment:nth-child(2) {
+      opacity: 0.35;
+      filter: blur(5px);
+      transform: translateX(-60%);
+    }
+
+    .trail-segment:nth-child(3) {
+      opacity: 0.2;
+      filter: blur(7px);
+      transform: translateX(-70%);
+    }
+
+    .keeper-step .keeper-legs {
+      transform: translateY(1px);
+    }
+
+    .keeper-step .keeper-leg:nth-child(1) {
+      transform: translateX(-3px);
+    }
+
+    .keeper-step .keeper-leg:nth-child(2) {
+      transform: translateX(3px);
+    }
+
+    .keeper-step .keeper-arm.left {
+      transform: rotate(-70deg) translate(-2px, -4px);
+    }
+
+    .keeper-step .keeper-arm.right {
+      transform: rotate(70deg) translate(2px, -4px);
+    }
+
+    /* Виджет стрелок – в самый верх экрана (арены) */
+    .controller-hints {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+      color: #e5e7eb;
+      background: rgba(15, 23, 42, 0.9);
+      border-radius: 10px;
+      padding: 8px 10px;
+      border: 1px solid rgba(148, 163, 184, 0.7);
+      backdrop-filter: blur(8px);
+      z-index: 20;
+    }
+
+    .controller-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .key {
+      min-width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      border: 1px solid rgba(148, 163, 184, 0.9);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      background: radial-gradient(circle at 20% 0, #0f172a, #020617);
+      box-shadow: 0 2px 4px rgba(15, 23, 42, 0.8);
+    }
+
+    .key.double {
+      padding-inline: 4px;
+      gap: 2px;
+    }
+
+    .key.double span {
+      display: inline-block;
+      margin-inline: 1px;
+    }
+
+    /* Виджет IDLE – в самый низ экрана (арены) */
+    .status-bar {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      color: #e5e7eb;
+      background: rgba(15, 23, 42, 0.9);
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.9);
+      backdrop-filter: blur(8px);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.9);
+    }
+
+    .status-dot.idle {
+      background: #6b7280;
+      box-shadow: none;
+    }
+
+    .status-mode {
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 10px;
+      opacity: 0.9;
+    }
+
+    /* --- Нові стилі для фінтів та стрибків --- */
+
+    /* Фінт: обманний рух */
+    .goalkeeper.keeper-feint-left .keeper-arm.left {
+      transform-origin: top right;
+      transform: rotate(70deg) translate(4px, -8px);
+    }
+
+    .goalkeeper.keeper-feint-right .keeper-arm.right {
+      transform-origin: top left;
+      transform: rotate(-70deg) translate(-4px, -8px);
+    }
+
+    .goalkeeper.keeper-feint-left .keeper-leg:nth-child(1) {
+      transform: translateX(-8px);
+    }
+
+    .goalkeeper.keeper-feint-right .keeper-leg:nth-child(2) {
+      transform: translateX(8px);
+    }
+
+    .goalkeeper.keeper-feint {
+      transition: transform 0.12s ease-out;
+    }
+
+    /* Стрибки */
+    .goalkeeper.keeper-jump {
+      pointer-events: none;
+    }
+
+    /* Пози рук під час стрибка — руки підняті вгору з відступом між ними */
+    .goalkeeper.jump-dir-left .keeper-arm.left,
+    .goalkeeper.jump-dir-right .keeper-arm.left {
+      transform: rotate(180deg) translate(12px, 4px);
+    }
+
+    .goalkeeper.jump-dir-left .keeper-arm.right,
+    .goalkeeper.jump-dir-right .keeper-arm.right {
+      transform: rotate(-180deg) translate(-12px, 4px);
+    }
+
+    .goalkeeper.jump-side-left {
+      animation: jump-side-left 0.9s ease-out forwards;
+    }
+
+    .goalkeeper.jump-side-right {
+      animation: jump-side-right 0.9s ease-out forwards;
+    }
+
+    .goalkeeper.jump-up-left {
+      animation: jump-up-left 0.9s ease-out forwards;
+    }
+
+    .goalkeeper.jump-up-right {
+      animation: jump-up-right 0.9s ease-out forwards;
+    }
+
+    .goalkeeper.jump-low-left {
+      animation: jump-low-left 0.9s ease-out forwards;
+    }
+
+    .goalkeeper.jump-low-right {
+      animation: jump-low-right 0.9s ease-out forwards;
+    }
+
+    @keyframes jump-side-left {
+      0% { transform: translate(-50%, -50%) scale(1); }
+      40% { transform: translate(-80%, -55%) rotateZ(-25deg); }
+      100% { transform: translate(-50%, -50%) scale(1); }
+    }
+
+    @keyframes jump-side-right {
+      0% { transform: translate(-50%, -50%) scale(1); }
+      40% { transform: translate(-20%, -55%) rotateZ(25deg); }
+      100% { transform: translate(-50%, -50%) scale(1); }
+    }
+
+    @keyframes jump-up-left {
+      0% { transform: translate(-50%, -50%) scale(1); }
+      35% { transform: translate(-82%, -85%) rotateZ(-30deg); }
+      100% { transform: translate(-50%, -50%) scale(1); }
+    }
+
+    @keyframes jump-up-right {
+      0% { transform: translate(-50%, -50%) scale(1); }
+      35% { transform: translate(-18%, -85%) rotateZ(30deg); }
+      100% { transform: translate(-50%, -50%) scale(1); }
+    }
+
+    @keyframes jump-low-left {
+      0% { transform: translate(-50%, -50%) scale(1); }
+      40% { transform: translate(-80%, -40%) rotateZ(-15deg); }
+      100% { transform: translate(-50%, -50%) scale(1); }
+    }
+
+    @keyframes jump-low-right {
+      0% { transform: translate(-50%, -50%) scale(1); }
+      40% { transform: translate(-20%, -40%) rotateZ(15deg); }
+      100% { transform: translate(-50%, -50%) scale(1); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <div class="hud">
+      <div class="hud-left">
+        <div class="badge">Пенальти — демонстрация вратаря</div>
+        <div class="hint">Стрелки ← → — движение, двойное нажатие — приставной шаг, A/D — финт, WASD — стрибки</div>
+      </div>
+      <div class="speed-indicator" id="speedIndicator">
+        <div class="speed-dot" id="speedDot"></div>
+        <span id="speedLabel">Нормальная скорость</span>
+      </div>
+    </div>
+
+    <div class="arena" tabindex="0" id="arena">
+      <div class="stadium-crowd"></div>
+      <div class="stadium-lights"></div>
+
+      <div class="pitch">
+        <div class="goal-area">
+          <div class="goal-frame">
+            <div class="goal-net"></div>
+            <div class="goal-posts"></div>
+            <div class="goal-corner-dot" id="dotTopLeft" style="top: 2px; left: 10px;"></div>
+            <div class="goal-corner-dot" id="dotTopRight" style="top: 2px; right: 10px;"></div>
+            <div class="goal-corner-dot" id="dotBottomLeft" style="bottom: 0; left: 10px;"></div>
+            <div class="goal-corner-dot" id="dotBottomRight" style="bottom: 0; right: 10px;"></div>
+          </div>
+        </div>
+
+        <div class="goal-track" id="goalTrack"></div>
+
+        <div class="pitch-mark"></div>
+        <div class="pitch-shadow-band"></div>
+
+        <div class="goalkeeper" id="goalkeeper">
+          <div class="keeper-shadow"></div>
+          <div class="keeper-body">
+            <div class="keeper-head"></div>
+            <div class="keeper-torso">
+              <span class="keeper-number">1</span>
+              <div class="keeper-arm left">
+                <div class="keeper-glove"></div>
+              </div>
+              <div class="keeper-arm right">
+                <div class="keeper-glove"></div>
+              </div>
+            </div>
+            <div class="keeper-legs">
+              <div class="keeper-leg">
+                <div class="keeper-boot"></div>
+              </div>
+              <div class="keeper-leg">
+                <div class="keeper-boot"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="keeper-trail" id="keeperTrail">
+          <div class="trail-segment"></div>
+          <div class="trail-segment"></div>
+          <div class="trail-segment"></div>
+        </div>
+      </div>
+
+      <!-- Виджет стрелок – верх арены -->
+      <div class="controller-hints">
+        <div class="controller-row">
+          <span class="key">←</span>
+          <span class="key">→</span>
+          <span>— движение вдоль ворот</span>
+        </div>
+        <div class="controller-row">
+          <span class="key double"><span>←</span><span>←</span></span>
+          <span class="key double"><span>→</span><span>→</span></span>
+          <span>— приставной шаг с анимацией</span>
+        </div>
+        <div class="controller-row">
+          <span class="key">A</span>
+          <span class="key">D</span>
+          <span>— обманный рух (финт)</span>
+        </div>
+        <div class="controller-row">
+          <span class="key">W</span><span class="key">A</span>
+          <span> / </span>
+          <span class="key">W</span><span class="key">D</span>
+          <span> / </span>
+          <span class="key">S</span><span class="key">A</span>
+          <span> / </span>
+          <span class="key">S</span><span class="key">D</span>
+          <span>— стрибки по кутам/під штангу</span>
+        </div>
+      </div>
+
+      <!-- Виджет IDLE – низ арены -->
+      <div class="status-bar" id="statusBar">
+        <div class="status-dot idle" id="statusDot"></div>
+        <span class="status-mode" id="statusMode">IDLE</span>
+        <span id="statusText">Ожидание ввода…</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const arena = document.getElementById("arena");
+      const keeper = document.getElementById("goalkeeper");
+      const goalTrack = document.getElementById("goalTrack");
+      const pitch = document.querySelector(".pitch");
+      const dotTopLeft = document.getElementById("dotTopLeft");
+      const dotTopRight = document.getElementById("dotTopRight");
+      const dotBottomLeft = document.getElementById("dotBottomLeft");
+      const dotBottomRight = document.getElementById("dotBottomRight");
+      const speedDot = document.getElementById("speedDot");
+      const speedLabel = document.getElementById("speedLabel");
+      const statusDot = document.getElementById("statusDot");
+      const statusMode = document.getElementById("statusMode");
+      const statusText = document.getElementById("statusText");
+      const keeperTrail = document.getElementById("keeperTrail");
+      const speedIndicator = document.getElementById("speedIndicator");
+
+      let keeperX = 0;
+      let direction = 0;
+
+      // звичайна швидкість
+      let baseSpeed = 280 / 3;
+
+      // приставний крок
+      let stepDistance = 0;
+      let stepRemaining = 0;
+      let stepDir = 0;
+      let stepSpeedMultiplier = 1.8;
+
+      // кулдаун на приставний крок
+      const stepCooldownMs = 800;
+      let nextStepTime = 0;
+
+      let lastTimestamp = null;
+      let minX = 0;
+      let maxX = 0;
+
+      let lastKey = null;
+      let lastKeyTime = 0;
+      const doubleTapThreshold = 220;
+
+      // ---- НОВЕ: фінти та стрибки ----
+      const FEINT_DURATION = 300;                 // 0.3 c
+      const JUMP_HOLD_THRESHOLD = 600;            // 0.6 c
+      const JUMP_ANIM_DURATION = 700;             // анімація "перельоту" до точки
+      const JUMP_RESET_DELAY = 300;               // пауза після приземлення
+      const JUMP_LOCK_DURATION = JUMP_ANIM_DURATION + JUMP_RESET_DELAY;
+
+      let feintActive = false;
+      let feintTimeout = null;
+
+      let jumping = false;
+      let jumpAnimation = null;
+      let jumpLockUntil = 0;
+      let jumpResetTimeout = null;
+
+      const pressedKeys = new Set();       // для WASD
+      const keyHoldStart = new Map();      // key -> time
+      let jumpTargets = null;
+
+      function cancelFeint() {
+        if (!feintActive) return;
+        feintActive = false;
+        if (feintTimeout) {
+          clearTimeout(feintTimeout);
+          feintTimeout = null;
+        }
+        keeper.classList.remove("keeper-feint", "keeper-feint-left", "keeper-feint-right");
+      }
+
+      function startFeint(dir) {
+        if (jumping) return; // під час стрибка фінт не запускаємо
+        cancelFeint();
+        feintActive = true;
+
+        keeper.classList.add("keeper-feint");
+        if (dir < 0) {
+          // обманний рух вліво (A) — піднімаємо праву руку / відводимо праву ногу
+          keeper.classList.add("keeper-feint-left");
+        } else {
+          // обманний рух вправо (D) — піднімаємо ліву руку / відводимо ліву ногу
+          keeper.classList.add("keeper-feint-right");
+        }
+
+        feintTimeout = setTimeout(() => {
+          cancelFeint();
+        }, FEINT_DURATION);
+      }
+
+      function startJump(type) {
+        const now = performance.now();
+        if (jumping) return;
+        if (now < jumpLockUntil) return;
+        if (!jumpTargets) return;
+
+        const typeToTargetKey = {
+          "up-left": "topLeft",
+          "up-right": "topRight",
+          "low-left": "bottomLeft",
+          "low-right": "bottomRight",
+          // side jumps — в середину штанги (між верхньою і нижньою точками)
+          "side-left": "midLeft",
+          "side-right": "midRight",
+        };
+
+        const targetKey = typeToTargetKey[type];
+        const target = targetKey ? jumpTargets[targetKey] : null;
+        if (!target) return;
+
+        jumping = true;
+        jumpLockUntil = now + JUMP_LOCK_DURATION + 50;
+
+        // зупиняємо будь-який рух
+        direction = 0;
+        stepRemaining = 0;
+        cancelFeint();
+        keeper.classList.remove("keeper-step", "keeper-dash");
+        keeperTrail.classList.remove("active");
+        keeper.classList.remove("jump-dir-left", "jump-dir-right");
+
+        let text;
+        let dirClass = null;
+        switch (type) {
+          case "side-left":
+            text = "Стрибок вліво";
+            dirClass = "jump-dir-left";
+            break;
+          case "side-right":
+            text = "Стрибок вправо";
+            dirClass = "jump-dir-right";
+            break;
+          case "up-left":
+            text = "Стрибок у верхній лівий кут";
+            dirClass = "jump-dir-left";
+            break;
+          case "up-right":
+            text = "Стрибок у верхній правий кут";
+            dirClass = "jump-dir-right";
+            break;
+          case "low-left":
+            text = "Стрибок під ліву штангу";
+            dirClass = "jump-dir-left";
+            break;
+          case "low-right":
+            text = "Стрибок під праву штангу";
+            dirClass = "jump-dir-right";
+            break;
+        }
+
+        keeper.classList.add("keeper-jump");
+        if (dirClass) {
+          keeper.classList.add(dirClass);
+        }
+
+        statusDot.classList.remove("idle");
+        statusMode.textContent = "JUMP";
+        statusText.textContent = text;
+
+        speedDot.classList.add("dash");
+        speedLabel.textContent = "Стрибок";
+        speedIndicator.style.borderColor = "rgba(249, 115, 22, 0.9)";
+
+        // скидаємо утримання, щоб стрибок не тригерився повторно одразу
+        pressedKeys.clear();
+        keyHoldStart.clear();
+
+        if (jumpAnimation) {
+          jumpAnimation.cancel();
+          jumpAnimation = null;
+        }
+        if (jumpResetTimeout) {
+          clearTimeout(jumpResetTimeout);
+          jumpResetTimeout = null;
+        }
+
+        const pitchRect = pitch.getBoundingClientRect();
+        const keeperRect = keeper.getBoundingClientRect();
+        const startX = (keeperRect.left - pitchRect.left) + keeperRect.width / 2;
+        const startY = (keeperRect.top - pitchRect.top) + keeperRect.height / 2;
+
+        const headOffset = keeperRect.height / 2;
+        let adjustedTarget;
+        let rot;
+
+        if (type === "up-left" || type === "up-right") {
+          // верхній кут: голова торкається верхньої точки
+          adjustedTarget = { x: target.x, y: target.y + headOffset };
+          rot = type === "up-left" ? -35 : 35;
+        } else if (type === "side-left" || type === "side-right") {
+          // в сторону: тіло на 90°, голова дивиться в бік до середини штанги
+          adjustedTarget = {
+            x: type === "side-left" ? target.x + headOffset : target.x - headOffset,
+            y: target.y,
+          };
+          rot = type === "side-left" ? -90 : 90;
+        } else {
+          // під штангу: тіло на 90°, голова дивиться в бік до нижньої точки
+          adjustedTarget = {
+            x: type === "low-left" ? target.x + headOffset : target.x - headOffset,
+            y: target.y,
+          };
+          rot = type === "low-left" ? -90 : 90;
+        }
+
+        // фіксуємо px-координати на час анімації
+        keeper.style.left = startX + "px";
+        keeper.style.top = startY + "px";
+
+        function snapBackToCenter() {
+          // прибираємо ефект WAAPI (щоб inline стилі знов працювали)
+          if (jumpAnimation) {
+            jumpAnimation.cancel();
+            jumpAnimation = null;
+          }
+
+          keeper.classList.remove("keeper-jump");
+          keeper.classList.remove("jump-dir-left", "jump-dir-right");
+          keeper.style.top = ""; // назад до CSS top (%)
+
+          keeperX = (minX + maxX) / 2;
+          jumping = false;
+          applyKeeperPosition(0);
+          arena.focus();
+        }
+
+        jumpAnimation = keeper.animate(
+          [
+            { left: startX + "px", top: startY + "px", transform: "translate(-50%, -50%) rotateZ(0deg)" },
+            { left: adjustedTarget.x + "px", top: adjustedTarget.y + "px", transform: "translate(-50%, -50%) rotateZ(" + rot + "deg)" },
+          ],
+          { duration: JUMP_ANIM_DURATION, easing: "cubic-bezier(0.2, 0.9, 0.2, 1)", fill: "forwards" }
+        );
+
+        jumpAnimation.onfinish = () => {
+          // залишаємо воротаря "в точці" і через 0.3с снап назад у центр
+          jumpResetTimeout = setTimeout(() => {
+            jumpResetTimeout = null;
+            snapBackToCenter();
+          }, JUMP_RESET_DELAY);
+        };
+
+        jumpAnimation.oncancel = () => {
+          // якщо анімацію зупинило — гарантовано розблокуємо керування
+          if (jumpResetTimeout) {
+            clearTimeout(jumpResetTimeout);
+            jumpResetTimeout = null;
+          }
+          snapBackToCenter();
+        };
+      }
+
+      function getHoldMs(key) {
+        if (!pressedKeys.has(key)) return 0;
+        const t = keyHoldStart.get(key);
+        if (!t) return 0;
+        return performance.now() - t;
+      }
+
+      function checkJump() {
+        if (jumping) return;
+        if (performance.now() < jumpLockUntil) return;
+
+        const holdA = getHoldMs("a");
+        const holdD = getHoldMs("d");
+        const holdW = getHoldMs("w");
+        const holdS = getHoldMs("s");
+        const thr = JUMP_HOLD_THRESHOLD;
+
+        // Пріоритет комбінацій (кут та "під штангу") над просто боком
+
+        // правий верхній кут: W + D
+        if (holdD >= thr && holdW >= thr) {
+          startJump("up-right");
+          return;
+        }
+
+        // під праву штангу: S + D
+        if (holdD >= thr && holdS >= thr) {
+          startJump("low-right");
+          return;
+        }
+
+        // лівий верхній кут: W + A
+        if (holdA >= thr && holdW >= thr) {
+          startJump("up-left");
+          return;
+        }
+
+        // під ліву штангу: S + A
+        if (holdA >= thr && holdS >= thr) {
+          startJump("low-left");
+          return;
+        }
+
+        // просто в сторону (A / D)
+        if (holdD >= thr) {
+          startJump("side-right");
+          return;
+        }
+        if (holdA >= thr) {
+          startJump("side-left");
+          return;
+        }
+      }
+
+      // ---------------- існуючі функції руху ----------------
+
+      function updateBounds() {
+        const trackRect = goalTrack.getBoundingClientRect();
+        const pitchRect = pitch.getBoundingClientRect();
+        const keeperRect = keeper.getBoundingClientRect();
+
+        const trackLeft = trackRect.left - pitchRect.left;
+        const trackWidth = trackRect.width;
+        const halfKeeper = keeperRect.width / 2;
+
+        minX = trackLeft + halfKeeper;
+        maxX = trackLeft + trackWidth - halfKeeper;
+
+        const goalWidth = maxX - minX;
+        const rawStep = Math.max(35, goalWidth * 0.18);
+        stepDistance = rawStep * 0.65;
+
+        if (keeperX === 0) {
+          keeperX = (minX + maxX) / 2;
+        } else {
+          keeperX = Math.max(minX, Math.min(maxX, keeperX));
+        }
+
+        jumpTargets = computeJumpTargets();
+        applyKeeperPosition(0);
+      }
+
+      function computeJumpTargets() {
+        if (!dotTopLeft || !dotTopRight || !dotBottomLeft || !dotBottomRight) return null;
+        const pitchRect = pitch.getBoundingClientRect();
+
+        function centerOf(el) {
+          const r = el.getBoundingClientRect();
+          return {
+            x: (r.left - pitchRect.left) + r.width / 2,
+            y: (r.top - pitchRect.top) + r.height / 2,
+          };
+        }
+
+        const topLeft = centerOf(dotTopLeft);
+        const topRight = centerOf(dotTopRight);
+        const bottomLeft = centerOf(dotBottomLeft);
+        const bottomRight = centerOf(dotBottomRight);
+
+        const midLeft = { x: bottomLeft.x, y: (topLeft.y + bottomLeft.y) / 2 };
+        const midRight = { x: bottomRight.x, y: (topRight.y + bottomRight.y) / 2 };
+
+        return { topLeft, topRight, bottomLeft, bottomRight, midLeft, midRight };
+      }
+
+      function applyKeeperPosition(visualTilt) {
+        if (!jumping) {
+          keeper.style.left = keeperX + "px";
+        }
+
+        const stepActive = stepRemaining > 0;
+        const moving = direction !== 0 || stepActive;
+
+        // Якщо йде стрибок — не переписуємо transform (його контролює CSS-анімація)
+        if (!jumping) {
+          const tilt = visualTilt * (stepActive ? 1.25 : 0.8);
+          keeper.style.transform =
+            "translate(-50%, -50%) skewX(" + tilt.toFixed(2) + "deg)";
+        }
+
+        if (stepActive && !jumping) {
+          keeper.classList.add("keeper-dash", "keeper-step");
+          keeperTrail.classList.add("active");
+        } else {
+          keeper.classList.remove("keeper-dash", "keeper-step");
+          keeperTrail.classList.remove("active");
+        }
+
+        const trailWidth = keeper.offsetWidth;
+        keeperTrail.style.left = keeperX - trailWidth * 0.5 + "px";
+
+        if (jumping) {
+          // статуси під час стрибка вже виставляються у startJump
+        } else if (!moving) {
+          statusDot.classList.add("idle");
+          statusMode.textContent = "IDLE";
+          statusText.textContent = "Ожидание ввода…";
+        } else if (stepActive) {
+          statusDot.classList.remove("idle");
+          statusMode.textContent = "STEP";
+          statusText.textContent =
+            (stepDir < 0 ? "Приставной шаг влево" : "Приставной шаг вправо");
+        } else if (direction !== 0) {
+          statusDot.classList.remove("idle");
+          statusMode.textContent = "MOVE";
+          statusText.textContent =
+            (direction < 0 ? "Движение влево вдоль ворот" : "Движение вправо вдоль ворот");
+        }
+
+        if (jumping) {
+          // індикацію швидкості вже виставили у startJump
+        } else if (stepActive) {
+          speedDot.classList.add("dash");
+          speedLabel.textContent = "Приставной шаг";
+          speedIndicator.style.borderColor = "rgba(249, 115, 22, 0.9)";
+        } else if (direction !== 0) {
+          speedDot.classList.remove("dash");
+          speedLabel.textContent = "Нормальная скорость";
+          speedIndicator.style.borderColor = "rgba(52, 211, 153, 0.9)";
+        } else {
+          speedDot.classList.remove("dash");
+          speedLabel.textContent = "Вратарь на месте";
+          speedIndicator.style.borderColor = "rgba(148, 163, 184, 0.7)";
+        }
+      }
+
+      function startMove(dir) {
+        if (jumping) return;
+        direction = dir;
+      }
+
+      function stopMoveForKey(key) {
+        if ((key === "ArrowLeft" && direction === -1) ||
+            (key === "ArrowRight" && direction === 1)) {
+          direction = 0;
+        }
+      }
+
+      function triggerStep(dir) {
+        const now = performance.now();
+        if (now < nextStepTime) {
+          return false;
+        }
+        stepDir = dir;
+        stepRemaining = stepDistance;
+        nextStepTime = now + stepCooldownMs;
+        return true;
+      }
+
+      function handleKeyDown(e) {
+        const key = e.key;
+
+        // ---- обробка WASD ----
+        const lower = key.toLowerCase();
+        if (["w", "a", "s", "d"].includes(lower)) {
+          if (e.repeat) {
+            // репіти тільки для накопичення часу утримання, ми їх просто ігноруємо
+          } else {
+            if (!pressedKeys.has(lower)) {
+              pressedKeys.add(lower);
+              keyHoldStart.set(lower, performance.now());
+
+              // короткий тап A/D — одразу фінт (навіть якщо потім буде стрибок від утримання)
+              if ((lower === "a" || lower === "d") && !jumping) {
+                startFeint(lower === "a" ? -1 : 1);
+              }
+            }
+          }
+        }
+
+        // ---- стрілки як раніше ----
+        if (key !== "ArrowLeft" && key !== "ArrowRight") return;
+
+        if (e.repeat) return;
+        e.preventDefault();
+
+        const now = performance.now();
+        const dir = key === "ArrowLeft" ? -1 : 1;
+
+        if (lastKey === key && now - lastKeyTime <= doubleTapThreshold) {
+          triggerStep(dir);
+          startMove(dir);
+        } else {
+          startMove(dir);
+        }
+
+        lastKey = key;
+        lastKeyTime = now;
+      }
+
+      function handleKeyUp(e) {
+        const key = e.key;
+        const lower = key.toLowerCase();
+
+        // скидання WASD
+        if (["w", "a", "s", "d"].includes(lower)) {
+          pressedKeys.delete(lower);
+          keyHoldStart.delete(lower);
+        }
+
+        // стрілки
+        if (key !== "ArrowLeft" && key !== "ArrowRight") return;
+        e.preventDefault();
+        stopMoveForKey(key);
+      }
+
+      function loop(timestamp) {
+        if (lastTimestamp === null) lastTimestamp = timestamp;
+        const dt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+
+        // перед апдейтом перевіряємо, чи не настав момент для стрибка
+        checkJump();
+
+        const stepSpeed = baseSpeed * stepSpeedMultiplier;
+
+        if (!jumping) {
+          // 1) приставний крок
+          if (stepRemaining > 0) {
+            const moveStep = stepDir * stepSpeed * dt;
+            const moveAbs = Math.abs(moveStep);
+
+            if (moveAbs >= stepRemaining) {
+              const finalMove = stepDir * stepRemaining;
+              keeperX += finalMove;
+              stepRemaining = 0;
+            } else {
+              keeperX += moveStep;
+              stepRemaining -= moveAbs;
+            }
+          }
+
+          // 2) звичайний рух
+          if (direction !== 0) {
+            const delta = direction * baseSpeed * dt;
+            keeperX += delta;
+          }
+
+          keeperX = Math.max(minX, Math.min(maxX, keeperX));
+        }
+
+        const visualTilt =
+          (!jumping && direction !== 0 ? direction * 3 : 0) +
+          (!jumping && stepRemaining > 0 ? stepDir * 2 : 0);
+
+        applyKeeperPosition(visualTilt);
+
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener("resize", updateBounds);
+      arena.addEventListener("keydown", handleKeyDown);
+      arena.addEventListener("keyup", handleKeyUp);
+
+      window.addEventListener("keydown", (e) => {
+        if (document.activeElement !== arena &&
+            (e.key === "ArrowLeft" || e.key === "ArrowRight" ||
+             e.key.toLowerCase() === "a" || e.key.toLowerCase() === "d" ||
+             e.key.toLowerCase() === "w" || e.key.toLowerCase() === "s")) {
+          arena.focus();
+        }
+      });
+
+      requestAnimationFrame(() => {
+        updateBounds();
+        arena.focus();
+        requestAnimationFrame(loop);
+      });
+    })();
+  </script>
+</body>
+</html>
