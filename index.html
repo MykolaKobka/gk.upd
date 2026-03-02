@@ -1331,21 +1331,48 @@
       }
 
       window.addEventListener("resize", updateBounds);
-      arena.addEventListener("keydown", handleKeyDown);
-      arena.addEventListener("keyup", handleKeyUp);
 
-      window.addEventListener("keydown", (e) => {
-        if (document.activeElement !== arena &&
-            (e.key === "ArrowLeft" || e.key === "ArrowRight" ||
-             e.key.toLowerCase() === "a" || e.key.toLowerCase() === "d" ||
-             e.key.toLowerCase() === "w" || e.key.toLowerCase() === "s")) {
-          arena.focus();
+      function isGameKey(e) {
+        const k = e.key;
+        const lower = k.toLowerCase();
+        return k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown" ||
+               lower === "a" || lower === "d" || lower === "w" || lower === "s" || k === " ";
+      }
+
+      document.addEventListener("keydown", (e) => {
+        if (isGameKey(e)) {
+          e.preventDefault();
+          if (document.activeElement !== arena) arena.focus();
+          handleKeyDown(e);
         }
+      });
+
+      document.addEventListener("keyup", (e) => {
+        if (isGameKey(e)) {
+          e.preventDefault();
+          handleKeyUp(e);
+        }
+      });
+
+      // Overlay: "Клікніть для старту" — допомагає захопити фокус в iframe
+      const overlay = document.createElement("div");
+      overlay.style.cssText =
+        "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;" +
+        "justify-content:center;background:rgba(0,0,0,0.6);cursor:pointer;";
+      overlay.innerHTML =
+        '<div style="color:#fff;font-size:22px;font-family:system-ui;padding:20px 36px;' +
+        'border-radius:14px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.6);' +
+        'backdrop-filter:blur(8px);text-align:center;pointer-events:none;">' +
+        '🎮 Клікніть тут, щоб керувати воротарем</div>';
+      document.body.appendChild(overlay);
+
+      overlay.addEventListener("click", () => {
+        overlay.remove();
+        arena.focus();
       });
 
       requestAnimationFrame(() => {
         updateBounds();
-        arena.focus();
         requestAnimationFrame(loop);
       });
     })();
